@@ -58,7 +58,7 @@ export class Buyer {
         if (!this.email.trim()) {
             errors.email = 'Укажите электронную почту';
         }
-        
+
         if (!this.phone.trim()) {
             errors.phone = 'Укажите телефон';
         }

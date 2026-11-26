@@ -30,18 +30,18 @@ if (import.meta.env.DEV) {
 
     const products = catalog.getProducts();
     check('Catalog products', products.length === apiProducts.items.length, products);
-    
+
     const product = catalog.getProduct(firstProduct.id);
     check('Catalog lookup by ID', product === firstProduct, product);
-    
+
     const missingProduct = catalog.getProduct('missing');
     check('Missing catalog product', missingProduct === undefined, missingProduct);
-    
+
     catalog.setSelectedProduct(firstProduct);
-    
+
     const selected = catalog.getSelectedProduct();
     check('Selected product', selected === firstProduct, selected);
-    
+
     catalog.setSelectedProduct(null);
     check('Cleared product selection', catalog.getSelectedProduct() === null, catalog.getSelectedProduct());
 
@@ -49,52 +49,52 @@ if (import.meta.env.DEV) {
     cart.addItem(secondProduct);
     cart.addItem(firstProduct);
     cart.addItem(unavailableProduct);
-    
+
     const cartItems = cart.getItems();
-    
+
     check('Cart items after adding products', cartItems.length === 2, cartItems);
-    
+
     check('Cart only includes the two eligible products',
         cart.hasItem(firstProduct.id) && cart.hasItem(secondProduct.id) && !cart.hasItem(unavailableProduct.id),
         cartItems.map(item => item.id));
-    
+
     check('Cart item count', cart.getCount() === 2, cart.getCount());
-    
+
     check('Cart total', cart.getTotal() === 2200, cart.getTotal());
-    
+
     cart.removeItem(firstProduct);
-    
+
     check('Cart after removal', !cart.hasItem(firstProduct.id) && cart.getCount() === 1, cart.getItems());
-    
+
     cart.clear();
-    
+
     check('Empty cart', cart.getCount() === 0 && cart.getTotal() === 0, cart.getItems());
 
     const initialErrors = buyer.validate();
     check('Empty checkout errors', Object.keys(initialErrors).length === 4, initialErrors);
-    
+
     buyer.setData({ payment: 'card', address: '   ' });
-    
+
     const addressErrors = buyer.validate();
     check('Whitespace address error', Boolean(addressErrors.address), addressErrors);
-    
+
     buyer.setData({ address: '123 Example Street' });
-    
+
     const delivery = buyer.getData();
     const contactErrors = buyer.validate();
-    
+
     check('Partial buyer update preserves payment', delivery.payment === 'card', delivery);
     check('Only contact fields have errors after delivery is filled',
         Boolean(contactErrors.email && contactErrors.phone) && Object.keys(contactErrors).length === 2,
         contactErrors);
-    
+
     buyer.setData({ email: 'buyer@example.com', phone: '+71234567890' });
-    
+
     const checkoutErrors = buyer.validate();
     check('Completed checkout errors', Object.keys(checkoutErrors).length === 0, checkoutErrors);
-    
+
     buyer.clear();
-    
+
     const clearedBuyer = buyer.getData();
     check('Cleared buyer data', Object.values(clearedBuyer).every(value => value === ''), clearedBuyer);
 
