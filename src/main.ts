@@ -5,9 +5,14 @@ import { Cart } from './components/Models/Cart';
 import { Buyer } from './components/Models/Buyer';
 import { apiProducts } from './utils/data';
 
+import { Api } from './components/base/Api';
+import { StoreApi } from './components/StoreApi';
+import { API_URL } from './utils/constants';
+
+const events = new EventEmitter();
+const catalog = new Catalog(events);
+
 if (import.meta.env.DEV) {
-    const events = new EventEmitter();
-    const catalog = new Catalog(events);
     const cart = new Cart(events);
     const buyer = new Buyer(events);
 
@@ -95,3 +100,14 @@ if (import.meta.env.DEV) {
 
     console.log('All model checks passed.');
 }
+
+const storeApi = new StoreApi(new Api(API_URL));
+
+storeApi.getProducts()
+    .then(({ items }) => {
+        catalog.setProducts(items);
+        console.log('Catalog loaded from API', catalog.getProducts());
+    })
+    .catch((error: unknown) => {
+        console.error('Failed to load catalog from API', error);
+    });

@@ -26,3 +26,18 @@ export interface IBuyer {
 export type BuyerDraft = Omit<IBuyer, 'payment'> & { payment: TPayment | '' };
 
 export type BuyerErrors = Partial<Record<keyof IBuyer, string>>;
+
+export interface IProductListResponse {
+    total: number;
+    items: IProduct[];
+}
+
+export interface IOrderRequest extends IBuyer {
+    total: number;
+    items: IProduct['id'][];
+}
+
+export interface IOrderResponse {
+    id: string;
+    total: number;
+}
