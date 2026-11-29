@@ -11,25 +11,16 @@ export class Cart {
     }
 
     addItem(product: IProduct): void {
-        if (product.price === null || this.hasItem(product.id)) {
-            return;
-        }
-
         this.items.push(product);
         this.events.emit('cart:changed');
     }
 
     removeItem(product: IProduct): void {
-        const index = this.items.findIndex(item => item.id === product.id);
-        if (index === -1) return;
-
-        this.items.splice(index, 1);
+        this.items = this.items.filter(item => item.id !== product.id);
         this.events.emit('cart:changed');
     }
 
     clear(): void {
-        if (!this.items.length) return;
-
         this.items = [];
         this.events.emit('cart:changed');
     }

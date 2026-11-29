@@ -1,8 +1,8 @@
 import type { IEvents } from '../base/Events';
-import type { BuyerDraft, BuyerErrors, TPayment } from '../../types';
+import type { BuyerErrors, IBuyer } from '../../types';
 
 export class Buyer {
-    private payment: TPayment | '' = '';
+    private payment: IBuyer['payment'] = '';
     private address = '';
     private phone = '';
     private email = '';
@@ -14,7 +14,7 @@ export class Buyer {
         address = this.address,
         phone = this.phone,
         email = this.email,
-    }: Partial<BuyerDraft>): void {
+    }: Partial<IBuyer>): void {
         if (
             payment === this.payment &&
             address === this.address &&
@@ -31,7 +31,7 @@ export class Buyer {
         this.events.emit('buyer:changed');
     }
 
-    getData(): BuyerDraft {
+    getData(): IBuyer {
         return {
             payment: this.payment,
             address: this.address,

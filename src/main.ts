@@ -52,19 +52,26 @@ if (import.meta.env.DEV) {
 
     const cartItems = cart.getItems();
 
-    check('Cart items after adding products', cartItems.length === 2, cartItems);
+    check('Cart stores every added product',
+        cartItems.length === 4 && cartItems[2] === firstProduct && cartItems[3] === unavailableProduct,
+        cartItems);
 
-    check('Cart only includes the two eligible products',
-        cart.hasItem(firstProduct.id) && cart.hasItem(secondProduct.id) && !cart.hasItem(unavailableProduct.id),
-        cartItems.map(item => item.id));
+    const containsUnavailableProduct = cart.hasItem(unavailableProduct.id);
+    check('Cart lookup by ID', containsUnavailableProduct, containsUnavailableProduct);
 
-    check('Cart item count', cart.getCount() === 2, cart.getCount());
+    check('Cart item count', cart.getCount() === 4, cart.getCount());
 
-    check('Cart total', cart.getTotal() === 2200, cart.getTotal());
+    const expectedCartTotal = 2 * (firstProduct.price ?? 0) + (secondProduct.price ?? 0);
+    check('Cart total', cart.getTotal() === expectedCartTotal, cart.getTotal());
 
     cart.removeItem(firstProduct);
 
-    check('Cart after removal', !cart.hasItem(firstProduct.id) && cart.getCount() === 1, cart.getItems());
+    check('Cart after removing all entries with the same ID',
+        !cart.hasItem(firstProduct.id) && cart.getCount() === 2,
+        cart.getItems());
+
+    cart.removeItem(firstProduct);
+    check('Cart after removing an absent product', cart.getCount() === 2, cart.getItems());
 
     cart.clear();
 

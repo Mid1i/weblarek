@@ -17,13 +17,11 @@ export interface IProduct {
 }
 
 export interface IBuyer {
-    payment: TPayment;
+    payment: TPayment | '';
     email: string;
     phone: string;
     address: string;
 }
-
-export type BuyerDraft = Omit<IBuyer, 'payment'> & { payment: TPayment | '' };
 
 export type BuyerErrors = Partial<Record<keyof IBuyer, string>>;
 
