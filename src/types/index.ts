@@ -39,3 +39,22 @@ export interface IOrderResponse {
     id: string;
     total: number;
 }
+
+export type ProductId = IProduct['id'];
+export type CardData = Pick<IProduct, 'id' | 'title' | 'price'>;
+export type CatalogCardData = CardData & Pick<IProduct, 'category'> & { imageUrl: string };
+export type PreviewCardData = CatalogCardData & Pick<IProduct, 'description'> & {
+    actionLabel: string;
+    actionDisabled: boolean;
+};
+export type BasketCardData = CardData & { index: number };
+
+export type FormState = { valid: boolean; errors: string[] };
+export type OrderFormData = FormState & Pick<IBuyer, 'payment' | 'address'>;
+export type ContactsFormData = FormState & Pick<IBuyer, 'email' | 'phone'>;
+
+export type BasketViewData = { items: HTMLElement[]; total: number };
+export type ModalCloseSource = 'button' | 'overlay';
+export type ModalScreen = 'preview' | 'basket' | 'order' | 'contacts' | 'success';
+export type ProductEvent = { id: ProductId };
+export type ContactField = keyof Pick<IBuyer, 'email' | 'phone'>;
