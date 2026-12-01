@@ -1,32 +1,19 @@
 import type { IEvents } from '../base/Events';
-import type { IProduct, PreviewCardData } from '../../types';
+import type { PreviewCardData } from '../../types';
 import { ensureElement } from '../../utils/utils';
-import { Card } from './Card';
-import { renderCategory } from './formatting';
+import { ProductCard } from './ProductCard';
 
-export class PreviewCard extends Card<PreviewCardData> {
-    private readonly categoryElement: HTMLElement;
-    private readonly imageElement: HTMLImageElement;
+export class PreviewCard extends ProductCard<PreviewCardData> {
     private readonly descriptionElement: HTMLElement;
     private readonly actionButton: HTMLButtonElement;
 
     constructor(container: HTMLElement, events: IEvents) {
-        super(container, events);
-        
-        this.categoryElement = ensureElement('.card__category', container);
-        this.imageElement = ensureElement<HTMLImageElement>('.card__image', container);
+        super(container);
+
         this.descriptionElement = ensureElement('.card__text', container);
         this.actionButton = ensureElement<HTMLButtonElement>('.card__button', container);
 
-        this.bindAction(this.actionButton, 'preview-card:action');
-    }
-
-    set category(value: IProduct['category']) {
-        renderCategory(this.categoryElement, value);
-    }
-
-    set imageUrl(value: string) {
-        this.setImage(this.imageElement, value);
+        this.actionButton.addEventListener('click', () => events.emit('preview-card:action'));
     }
 
     set description(value: string) {

@@ -41,6 +41,11 @@ export class Buyer {
     }
 
     clear(): void {
+        if (Object.values(this.getData()).every(value => value === '')) {
+            this.events.emit('buyer:changed');
+            return;
+        }
+
         this.setData({ payment: '', address: '', phone: '', email: '' });
     }
 

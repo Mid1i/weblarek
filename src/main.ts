@@ -1,6 +1,7 @@
 import './scss/styles.scss';
 import { Api } from './components/base/Api';
 import { EventEmitter } from './components/base/Events';
+import { AppState } from './components/Models/AppState';
 import { Buyer } from './components/Models/Buyer';
 import { Cart } from './components/Models/Cart';
 import { Catalog } from './components/Models/Catalog';
@@ -16,6 +17,7 @@ import { OrderForm } from './components/View/OrderForm';
 import { OrderSuccess } from './components/View/OrderSuccess';
 import { PreviewCard } from './components/View/PreviewCard';
 import type {
+    BuyerErrors,
     CatalogCardData,
     ContactField,
     FormState,
@@ -34,9 +36,14 @@ const orderFields = ['payment', 'address'] as const;
 const contactFields = ['email', 'phone'] as const;
 
 const events = new EventEmitter();
+
+const notifyCatalogSelection = events.trigger<ProductEvent>('catalog-card:select');
+const notifyBasketRemoval = events.trigger<ProductEvent>('basket-card:remove');
+
 const catalog = new Catalog(events);
 const cart = new Cart(events);
 const buyer = new Buyer(events);
+const appState = new AppState(events);
 const storeApi = new StoreApi(new Api(API_URL));
 
 const gallery = new Gallery(ensureElement('.gallery'));
@@ -48,61 +55,81 @@ const orderForm = new OrderForm(cloneTemplate<HTMLFormElement>('#order'), events
 const contactsForm = new ContactsForm(cloneTemplate<HTMLFormElement>('#contacts'), events);
 const success = new OrderSuccess(cloneTemplate<HTMLDivElement>('#success'), events);
 
-let activeModal: ModalScreen | null = null;
-let submittingOrder = false;
-
-function openModal(screen: ModalScreen, content: HTMLElement): void {
-    activeModal = screen;
-    modal.render({ content });
-    modal.open();
-}
+const modalContents = {
+    preview,
+    basket,
+    order: orderForm,
+    contacts: contactsForm,
+    success,
+} satisfies Record<ModalScreen, { render(): HTMLElement }>;
 
 function closeModal(): void {
-    const wasPreview = activeModal === 'preview';
-    activeModal = null;
-    modal.close();
+    const wasPreview = appState.getActiveModal() === 'preview';
+    appState.setActiveModal(null);
 
     if (wasPreview) catalog.setSelectedProduct(null);
 }
 
-function getCardData({ id, title, price, category, image }: IProduct): CatalogCardData {
-    return { id, title, price, category, imageUrl: `${CDN_URL}/${image.replace(/^\/+/, '')}` };
+function getCardData({ title, price, category, image }: IProduct): CatalogCardData {
+    return { title, price, category, imageUrl: `${CDN_URL}/${image.replace(/^\/+/, '')}` };
 }
 
-function renderBasket(): HTMLElement {
+function renderBasket(): void {
     const items = cart.getItems().map(({ id, title, price }, index) => {
-        const row = new BasketCard(cloneTemplate<HTMLLIElement>('#card-basket'), events);
-        return row.render({ id, title, price, index: index + 1 });
+        const row = new BasketCard(
+            cloneTemplate<HTMLLIElement>('#card-basket'),
+            () => notifyBasketRemoval({ id }),
+        );
+        return row.render({ title, price, index: index + 1 });
     });
 
-    return basket.render({ items, total: cart.getTotal() });
+    basket.render({
+        items,
+        total: cart.getTotal(),
+        checkoutEnabled: cart.getCount() > 0,
+    });
 }
 
-function getFormState(fields: readonly (keyof IBuyer)[]): FormState {
-    const validation = buyer.validate();
+function getFormState(validation: BuyerErrors, fields: readonly (keyof IBuyer)[]): FormState {
     const errors = fields.flatMap(field => validation[field] ?? []);
 
     return { valid: errors.length === 0, errors };
 }
 
-function renderOrder(): HTMLElement {
-    const { payment, address } = buyer.getData();
+function renderForms(): void {
+    const { payment, address, email, phone } = buyer.getData();
+    const validation = buyer.validate();
+    const orderState = getFormState(validation, orderFields);
+    const contactsState = getFormState(validation, contactFields);
+    const orderError = appState.getOrderError();
 
-    return orderForm.render({ payment, address, ...getFormState(orderFields) });
+    orderForm.render({ payment, address, ...orderState });
+    contactsForm.render({
+        email,
+        phone,
+        valid: contactsState.valid && !appState.isSubmittingOrder(),
+        errors: orderError ? [...contactsState.errors, orderError] : contactsState.errors,
+    });
 }
 
-function renderContacts(submissionError?: string): HTMLElement {
-    const { email, phone } = buyer.getData();
-    const { valid, errors } = getFormState(contactFields);
+events.on('app:modal-changed', () => {
+    const screen = appState.getActiveModal();
+    if (!screen) {
+        modal.close();
+        return;
+    }
 
-    if (submissionError) errors.push(submissionError);
-
-    return contactsForm.render({ email, phone, valid, errors });
-}
+    modal.render({ content: modalContents[screen].render() });
+    modal.open();
+});
 
 events.on('catalog:changed', () => {
     const items = catalog.getProducts().map(product => {
-        const card = new CatalogCard(cloneTemplate<HTMLButtonElement>('#card-catalog'), events);
+        const { id } = product;
+        const card = new CatalogCard(
+            cloneTemplate<HTMLButtonElement>('#card-catalog'),
+            () => notifyCatalogSelection({ id }),
+        );
         return card.render(getCardData(product));
     });
 
@@ -112,7 +139,7 @@ events.on('catalog:changed', () => {
 events.on<ProductEvent>('catalog-card:select', ({ id }) => {
     const product = catalog.getProduct(id);
 
-    if (product && !submittingOrder) catalog.setSelectedProduct(product);
+    if (product && !appState.isSubmittingOrder()) catalog.setSelectedProduct(product);
 });
 
 events.on('catalog:selection-changed', () => {
@@ -124,82 +151,72 @@ events.on('catalog:selection-changed', () => {
         ? 'Недоступно'
         : cart.hasItem(product.id) ? 'Удалить из корзины' : 'Купить';
 
-    openModal('preview', preview.render({
+    preview.render({
         ...getCardData(product),
         description: product.description,
         actionLabel,
         actionDisabled,
-    }));
+    });
+    appState.setActiveModal('preview');
 });
 
-events.on<ProductEvent>('preview-card:action', ({ id }) => {
+events.on('preview-card:action', () => {
     const product = catalog.getSelectedProduct();
 
-    if (activeModal !== 'preview' || product?.id !== id || product.price === null) return;
+    if (appState.getActiveModal() !== 'preview' || !product || product.price === null) return;
 
-    if (cart.hasItem(id)) cart.removeItem(product);
+    if (cart.hasItem(product.id)) cart.removeItem(product);
     else cart.addItem(product);
 
     closeModal();
 });
 
 events.on('header:basket-open', () => {
-    if (!submittingOrder) openModal('basket', renderBasket());
+    if (!appState.isSubmittingOrder()) appState.setActiveModal('basket');
 });
 
 events.on('cart:changed', () => {
     header.render({ counter: cart.getCount() });
 
-    if (activeModal === 'basket') renderBasket();
+    renderBasket();
 });
 
 events.on<ProductEvent>('basket-card:remove', ({ id }) => {
     const product = cart.getItems().find(item => item.id === id);
 
-    if (activeModal === 'basket' && product) cart.removeItem(product);
+    if (appState.getActiveModal() === 'basket' && product) cart.removeItem(product);
 });
 
 events.on('modal:close-request', closeModal);
 
 events.on('basket:checkout', () => {
-    if (activeModal === 'basket' && cart.getCount() > 0) openModal('order', renderOrder());
+    if (appState.getActiveModal() === 'basket' && cart.getCount() > 0) appState.setActiveModal('order');
 });
 
 events.on<{ payment: TPayment }>('order:payment-select', ({ payment }) => {
-    if (activeModal === 'order') buyer.setData({ payment });
+    if (appState.getActiveModal() === 'order') buyer.setData({ payment });
 });
 
 events.on<{ address: IBuyer['address'] }>('order:address-change', ({ address }) => {
-    if (activeModal === 'order') buyer.setData({ address });
+    if (appState.getActiveModal() === 'order') buyer.setData({ address });
 });
 
 events.on<{ field: ContactField; value: string }>('contacts:change', ({ field, value }) => {
-    if (activeModal === 'contacts') buyer.setData({ [field]: value });
+    if (appState.getActiveModal() === 'contacts') buyer.setData({ [field]: value });
 });
 
-events.on('buyer:changed', () => {
-    if (activeModal === 'order') {
-        renderOrder();
-        return;
-    }
-
-    if (activeModal === 'contacts') {
-        renderContacts();
-    }
-});
+events.on('buyer:changed', renderForms);
+events.on('app:submission-changed', renderForms);
 
 events.on('order:submit', () => {
-    if (activeModal === 'order' && getFormState(orderFields).valid) {
-        openModal('contacts', renderContacts());
-    }
+    if (appState.getActiveModal() === 'order') appState.setActiveModal('contacts');
 });
 
 events.on('contacts:submit', async () => {
     if (
-        activeModal !== 'contacts' ||
-        submittingOrder ||
-        cart.getCount() === 0 ||
-        Object.keys(buyer.validate()).length > 0
+        appState.getActiveModal() !== 'contacts' ||
+        appState.isSubmittingOrder() ||
+        cart.getCount() === 0
     ) {
         return;
     }
@@ -210,27 +227,28 @@ events.on('contacts:submit', async () => {
         total: cart.getTotal(),
     };
 
-    submittingOrder = true;
+    appState.setOrderSubmission(true);
     let confirmation: IOrderResponse;
 
     try {
         confirmation = await storeApi.submitOrder(order);
     } catch (error: unknown) {
         console.error('Failed to submit order', error);
-        if (activeModal !== 'contacts') return;
-
-        openModal('contacts', renderContacts('Не удалось оформить заказ. Попробуйте ещё раз.'));
+        appState.setOrderSubmission(false, 'Не удалось оформить заказ. Попробуйте ещё раз.');
         return;
-    } finally {
-        submittingOrder = false;
     }
 
-    openModal('success', success.render({ total: confirmation.total }));
+    success.render({ total: confirmation.total });
+    appState.setActiveModal('success');
     cart.clear();
     buyer.clear();
+    appState.setOrderSubmission(false);
 });
 
 events.on('order-success:continue', closeModal);
+
+cart.clear();
+buyer.clear();
 
 void storeApi.getProducts()
     .then(({ items }) => catalog.setProducts(items))

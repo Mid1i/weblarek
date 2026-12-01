@@ -15,15 +15,16 @@ export class BasketView extends Component<BasketViewData> {
         this.list = ensureElement<HTMLUListElement>('.basket__list', container);
         this.totalElement = ensureElement('.basket__price', container);
         this.checkoutButton = ensureElement<HTMLButtonElement>('.basket__button', container);
-        
-        this.checkoutButton.disabled = this.list.childElementCount === 0;
 
         this.checkoutButton.addEventListener('click', () => this.events.emit('basket:checkout'));
     }
 
     set items(elements: HTMLElement[]) {
         this.list.replaceChildren(...elements);
-        this.checkoutButton.disabled = elements.length === 0;
+    }
+
+    set checkoutEnabled(value: boolean) {
+        this.checkoutButton.disabled = !value;
     }
 
     set total(value: number) {
